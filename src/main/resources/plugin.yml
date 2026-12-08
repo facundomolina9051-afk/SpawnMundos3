@@ -10,7 +10,29 @@ commands:
   spawn:
     description: Te teletransporta al spawn guardado
     usage: /spawn
+  delspawn:
+    description: Elimina el spawn guardado del grupo de mundos actual
+    usage: /delspawn
+    permission: miprimerplugin.delspawn
+  jt:
+    description: Junta dos mundos para que compartan el mismo spawn
+    usage: /jt <mundo_origen> <mundo_destino>
+    permission: miprimerplugin.jt
+  miprimerplugin:
+    description: Comandos administrativos del plugin
+    aliases: [mpp]
+    usage: /miprimerplugin reload
+    permission: miprimerplugin.reload
 permissions:
   miprimerplugin.setspawn:
     description: Permite establecer el spawn
+    default: op
+  miprimerplugin.delspawn:
+    description: Permite eliminar el spawn
+    default: op
+  miprimerplugin.jt:
+    description: Permite juntar dos mundos
+    default: op
+  miprimerplugin.reload:
+    description: Permite recargar la configuracion del plugin
     default: op
