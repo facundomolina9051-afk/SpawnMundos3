@@ -1,0 +1,16 @@
+name: MiPrimerPlugin
+version: '1.0'
+main: com.ejemplo.miprimerplugin.MiPrimerPlugin
+api-version: '26.3'
+commands:
+  setspawn:
+    description: Guarda el punto de spawn en tu ubicacion actual
+    usage: /setspawn
+    permission: miprimerplugin.setspawn
+  spawn:
+    description: Te teletransporta al spawn guardado
+    usage: /spawn
+permissions:
+  miprimerplugin.setspawn:
+    description: Permite establecer el spawn
+    default: op
