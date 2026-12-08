@@ -23,14 +23,69 @@ public class MiPrimerPlugin extends JavaPlugin {
         getLogger().info("MiPrimerPlugin desactivado.");
     }
 
+    private String obtenerGrupoMundo(World world) {
+        String nombre = world.getName();
+        FileConfiguration config = getConfig();
+
+        if (config.contains("juntados." + nombre)) {
+            return config.getString("juntados." + nombre);
+        }
+
+        return nombre.replace("_nether", "")
+                     .replace("_the_end", "")
+                     .replace("_end", "");
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String cmdName = command.getName().toLowerCase();
+
+        if (cmdName.equals("miprimerplugin")) {
+            if (!sender.hasPermission("miprimerplugin.reload")) {
+                sender.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
+                return true;
+            }
+
+            if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+                reloadConfig();
+                sender.sendMessage(ChatColor.GREEN + "¡Configuración de MiPrimerPlugin recargada correctamente!");
+                return true;
+            }
+
+            sender.sendMessage(ChatColor.RED + "Uso correcto: /" + label + " reload");
+            return true;
+        }
+
+        if (cmdName.equals("jt")) {
+            if (!sender.hasPermission("miprimerplugin.jt")) {
+                sender.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
+                return true;
+            }
+
+            if (args.length != 2) {
+                sender.sendMessage(ChatColor.RED + "Uso correcto: /jt <mundo_origen> <mundo_destino>");
+                sender.sendMessage(ChatColor.GRAY + "Ejemplo: /jt survival_end survival");
+                return true;
+            }
+
+            String mundoOrigen = args[0];
+            String mundoDestino = args[1];
+
+            FileConfiguration config = getConfig();
+            config.set("juntados." + mundoOrigen, mundoDestino);
+            saveConfig();
+
+            sender.sendMessage(ChatColor.GREEN + "¡Listo! Ahora cuando uses /spawn en " + ChatColor.YELLOW + mundoOrigen + ChatColor.GREEN + " te llevará al spawn de " + ChatColor.YELLOW + mundoDestino + ChatColor.GREEN + ".");
+            return true;
+        }
+
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Solo los jugadores pueden usar este comando.");
             return true;
         }
 
-        String cmdName = command.getName().toLowerCase();
+        String grupo = obtenerGrupoMundo(player.getWorld());
+        String ruta = "spawns." + grupo;
 
         if (cmdName.equals("setspawn")) {
             if (!player.hasPermission("miprimerplugin.setspawn")) {
@@ -45,44 +100,62 @@ public class MiPrimerPlugin extends JavaPlugin {
             }
 
             FileConfiguration config = getConfig();
-            config.set("spawn.world", loc.getWorld().getName());
-            config.set("spawn.x", loc.getX());
-            config.set("spawn.y", loc.getY());
-            config.set("spawn.z", loc.getZ());
-            config.set("spawn.yaw", loc.getYaw());
-            config.set("spawn.pitch", loc.getPitch());
+            config.set(ruta + ".world", loc.getWorld().getName());
+            config.set(ruta + ".x", loc.getX());
+            config.set(ruta + ".y", loc.getY());
+            config.set(ruta + ".z", loc.getZ());
+            config.set(ruta + ".yaw", loc.getYaw());
+            config.set(ruta + ".pitch", loc.getPitch());
             saveConfig();
 
-            player.sendMessage(ChatColor.GREEN + "Spawn guardado en el mundo " + ChatColor.YELLOW + loc.getWorld().getName() + ChatColor.GREEN + ".");
+            player.sendMessage(ChatColor.GREEN + "Spawn guardado para " + ChatColor.YELLOW + grupo + ChatColor.GREEN + " en el mundo " + ChatColor.YELLOW + loc.getWorld().getName() + ChatColor.GREEN + ".");
             return true;
         }
 
         if (cmdName.equals("spawn")) {
             FileConfiguration config = getConfig();
-            String worldName = config.getString("spawn.world");
+            String worldName = config.getString(ruta + ".world");
 
             if (worldName == null) {
-                player.sendMessage(ChatColor.RED + "Todavía no se ha configurado un spawn.");
+                player.sendMessage(ChatColor.RED + "Todavía no se ha configurado un spawn para " + ChatColor.YELLOW + grupo + ChatColor.RED + ".");
                 return true;
             }
 
             World world = Bukkit.getWorld(worldName);
             if (world == null) {
-                player.sendMessage(ChatColor.RED + "El mundo del spawn no está cargado o no existe.");
+                player.sendMessage(ChatColor.RED + "El mundo del spawn (" + worldName + ") no está cargado o no existe.");
                 return true;
             }
 
             Location spawnLoc = new Location(
                     world,
-                    config.getDouble("spawn.x"),
-                    config.getDouble("spawn.y"),
-                    config.getDouble("spawn.z"),
-                    (float) config.getDouble("spawn.yaw"),
-                    (float) config.getDouble("spawn.pitch")
+                    config.getDouble(ruta + ".x"),
+                    config.getDouble(ruta + ".y"),
+                    config.getDouble(ruta + ".z"),
+                    (float) config.getDouble(ruta + ".yaw"),
+                    (float) config.getDouble(ruta + ".pitch")
             );
 
             player.teleport(spawnLoc);
-            player.sendMessage(ChatColor.GREEN + "¡Teletransportado al spawn!");
+            player.sendMessage(ChatColor.GREEN + "¡Teletransportado al spawn de " + ChatColor.YELLOW + grupo + ChatColor.GREEN + "!");
+            return true;
+        }
+
+        if (cmdName.equals("delspawn")) {
+            if (!player.hasPermission("miprimerplugin.delspawn")) {
+                player.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
+                return true;
+            }
+
+            FileConfiguration config = getConfig();
+            if (!config.contains(ruta)) {
+                player.sendMessage(ChatColor.RED + "No hay ningún spawn guardado para " + ChatColor.YELLOW + grupo + ChatColor.RED + ".");
+                return true;
+            }
+
+            config.set(ruta, null);
+            saveConfig();
+            player.sendMessage(ChatColor.YELLOW + "El spawn de " + ChatColor.GREEN + grupo + ChatColor.YELLOW + " ha sido eliminado.");
             return true;
         }
 
