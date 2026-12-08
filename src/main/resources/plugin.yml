@@ -15,9 +15,12 @@ commands:
     usage: /delspawn
     permission: miprimerplugin.delspawn
   jt:
-    description: Junta dos mundos para que compartan el mismo spawn
+    description: Junta dos mundos para compartir spawn, chat, tab, kills y muertes
     usage: /jt <mundo_origen> <mundo_destino>
     permission: miprimerplugin.jt
+  stats:
+    description: Muestra tus kills y muertes en el mundo actual
+    usage: /stats [jugador]
   miprimerplugin:
     description: Comandos administrativos del plugin
     aliases: [mpp]
