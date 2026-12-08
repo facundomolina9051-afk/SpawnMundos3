@@ -1,6 +1,7 @@
 package com.ejemplo.miprimerplugin;
 
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -33,11 +34,16 @@ public class MiPrimerPlugin extends JavaPlugin {
 
         if (cmdName.equals("setspawn")) {
             if (!player.hasPermission("miprimerplugin.setspawn")) {
-                player.sendMessage("§cNo tienes permiso para usar este comando.");
+                player.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
                 return true;
             }
 
             Location loc = player.getLocation();
+            if (loc.getWorld() == null) {
+                player.sendMessage(ChatColor.RED + "Error al obtener el mundo actual.");
+                return true;
+            }
+
             FileConfiguration config = getConfig();
             config.set("spawn.world", loc.getWorld().getName());
             config.set("spawn.x", loc.getX());
@@ -47,7 +53,7 @@ public class MiPrimerPlugin extends JavaPlugin {
             config.set("spawn.pitch", loc.getPitch());
             saveConfig();
 
-            player.sendMessage("§aSpawn guardado en el mundo §e" + loc.getWorld().getName() + "§a.");
+            player.sendMessage(ChatColor.GREEN + "Spawn guardado en el mundo " + ChatColor.YELLOW + loc.getWorld().getName() + ChatColor.GREEN + ".");
             return true;
         }
 
@@ -56,13 +62,13 @@ public class MiPrimerPlugin extends JavaPlugin {
             String worldName = config.getString("spawn.world");
 
             if (worldName == null) {
-                player.sendMessage("§cTodavía no se ha configurado un spawn.");
+                player.sendMessage(ChatColor.RED + "Todavía no se ha configurado un spawn.");
                 return true;
             }
 
             World world = Bukkit.getWorld(worldName);
             if (world == null) {
-                player.sendMessage("§cEl mundo del spawn no está cargado o no existe.");
+                player.sendMessage(ChatColor.RED + "El mundo del spawn no está cargado o no existe.");
                 return true;
             }
 
@@ -76,7 +82,7 @@ public class MiPrimerPlugin extends JavaPlugin {
             );
 
             player.teleport(spawnLoc);
-            player.sendMessage("§a¡Teletransportado al spawn!");
+            player.sendMessage(ChatColor.GREEN + "¡Teletransportado al spawn!");
             return true;
         }
 
