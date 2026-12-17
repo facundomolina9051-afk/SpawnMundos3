@@ -201,7 +201,7 @@ public class FacuMundos extends JavaPlugin implements CommandExecutor, Listener 
         enviarAlGrupo(event.getPlayer(), mensaje);
     }
 
- @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void alRespawnear(PlayerRespawnEvent event) {
         if (event.isBedSpawn() || event.isAnchorSpawn()) return;
         Player jugador = event.getPlayer();
