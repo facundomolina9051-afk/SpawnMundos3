@@ -1,257 +1,428 @@
-package com.ejemplo.miprimerplugin;
+package com.facumc.mundos;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.NotNull;
 
-public class MiPrimerPlugin extends JavaPlugin implements Listener {
+import java.io.File;
+import java.io.IOException;
+import java.util.List;
+
+public class FacuMundos extends JavaPlugin implements CommandExecutor, Listener {
+
+    private File archivoDatos;
+    private FileConfiguration configDatos;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        cargarArchivoDatos();
         getServer().getPluginManager().registerEvents(this, this);
-        actualizarVisibilidadTodos();
-        getLogger().info("MiPrimerPlugin activado con separador de mundos.");
+        registrarComando("jtmundo");
+        registrarComando("jt");
+        registrarComando("separar");
+        registrarComando("facumundos");
+        registrarComando("setspawn");
+        registrarComando("setspawndefault");
+        registrarComando("delspawn");
+        registrarComando("spawn");
+
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            actualizarTablist(p);
+        }
+        getLogger().info("FacuMundos activado correctamente!");
     }
 
-    @Override
-    public void onDisable() {
-        getLogger().info("MiPrimerPlugin desactivado.");
+    private void cargarArchivoDatos() {
+        archivoDatos = new File(getDataFolder(), "datos.yml");
+        if (!archivoDatos.exists()) {
+            try {
+                archivoDatos.getParentFile().mkdirs();
+                archivoDatos.createNewFile();
+            } catch (IOException e) {
+                getLogger().severe("No se pudo crear datos.yml: " + e.getMessage());
+            }
+        }
+        configDatos = YamlConfiguration.loadConfiguration(archivoDatos);
     }
 
-    private String obtenerGrupoMundo(World world) {
-        String nombre = world.getName();
-        FileConfiguration config = getConfig();
+    private void guardarArchivoDatos() {
+        try {
+            configDatos.save(archivoDatos);
+        } catch (IOException e) {
+            getLogger().severe("No se pudo guardar datos.yml: " + e.getMessage());
+        }
+    }
 
-        if (config.contains("juntados." + nombre)) {
-            return config.getString("juntados." + nombre);
+    private boolean esPrimeraVezEnModalidad(Player jugador, String grupoMundo) {
+        String ruta = "jugadores." + jugador.getUniqueId() + ".visitados";
+        List<String> visitados = configDatos.getStringList(ruta);
+        if (!visitados.contains(grupoMundo)) {
+            visitados.add(grupoMundo);
+            configDatos.set(ruta, visitados);
+            guardarArchivoDatos();
+            return true;
+        }
+        return false;
+    }
+
+    private void registrarComando(String nombre) {
+        PluginCommand cmd = getCommand(nombre);
+        if (cmd != null) {
+            cmd.setExecutor(this);
+        }
+    }
+
+    public String obtenerGrupoMundo(String nombreMundo) {
+        String mundo = nombreMundo.toLowerCase();
+        String destino = getConfig().getString("mundos-juntos." + mundo);
+        return (destino != null && !destino.isEmpty()) ? destino.toLowerCase() : mundo;
+    }
+
+    public String obtenerNombreBonito(String nombreMundo) {
+        if (nombreMundo.equalsIgnoreCase("world")) {
+            return "Full PvP";
+        }
+        if (nombreMundo.equalsIgnoreCase("survival")) {
+            return "Survival";
+        }
+        return nombreMundo;
+    }
+
+    public boolean mismoGrupo(Player p1, Player p2) {
+        String g1 = obtenerGrupoMundo(p1.getWorld().getName());
+        String g2 = obtenerGrupoMundo(p2.getWorld().getName());
+        return g1.equals(g2);
+    }
+
+    public void actualizarTablist(Player objetivo) {
+        for (Player otro : Bukkit.getOnlinePlayers()) {
+            if (objetivo.equals(otro)) continue;
+
+            if (mismoGrupo(objetivo, otro)) {
+                objetivo.showPlayer(this, otro);
+                otro.showPlayer(this, objetivo);
+            } else {
+                objetivo.hidePlayer(this, otro);
+                otro.hidePlayer(this, objetivo);
+            }
+        }
+    }
+
+    private void guardarUbicacion(String ruta, Location loc) {
+        if (loc.getWorld() == null) return;
+        getConfig().set(ruta + ".world", loc.getWorld().getName());
+        getConfig().set(ruta + ".x", loc.getX());
+        getConfig().set(ruta + ".y", loc.getY());
+        getConfig().set(ruta + ".z", loc.getZ());
+        getConfig().set(ruta + ".yaw", (double) loc.getYaw());
+        getConfig().set(ruta + ".pitch", (double) loc.getPitch());
+        saveConfig();
+    }
+
+    private Location leerUbicacion(String ruta) {
+        if (!getConfig().contains(ruta + ".world")) return null;
+        String worldName = getConfig().getString(ruta + ".world");
+        if (worldName == null) return null;
+        World w = Bukkit.getWorld(worldName);
+        if (w == null) return null;
+
+        double x = getConfig().getDouble(ruta + ".x");
+        double y = getConfig().getDouble(ruta + ".y");
+        double z = getConfig().getDouble(ruta + ".z");
+        float yaw = (float) getConfig().getDouble(ruta + ".yaw");
+        float pitch = (float) getConfig().getDouble(ruta + ".pitch");
+        return new Location(w, x, y, z, yaw, pitch);
+    }
+
+    private Component formatearMensaje(String texto, Player jugador) {
+        String nombreMundoBonito = obtenerNombreBonito(jugador.getWorld().getName());
+        String procesado = texto.replace("%player%", jugador.getName())
+                                .replace("%world%", nombreMundoBonito);
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(procesado);
+    }
+
+    private void enviarAlGrupo(Player origen, Component mensaje) {
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (mismoGrupo(origen, online)) {
+                online.sendMessage(mensaje);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void alChatear(AsyncChatEvent event) {
+        Player emisor = event.getPlayer();
+        event.viewers().removeIf(audience -> {
+            if (audience instanceof Player receptor) {
+                return !mismoGrupo(emisor, receptor);
+            }
+            return false;
+        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void alMorir(PlayerDeathEvent event) {
+        Player victima = event.getEntity();
+        Component msgMuerte = event.deathMessage();
+        event.deathMessage(null);
+        if (msgMuerte != null) {
+            enviarAlGrupo(victima, msgMuerte);
+        }
+    }
+
+    @EventHandler
+    public void alLogro(PlayerAdvancementDoneEvent event) {
+        Component mensaje = event.message();
+        if (mensaje == null) return;
+        event.message(null);
+        enviarAlGrupo(event.getPlayer(), mensaje);
+    }
+
+ @EventHandler(priority = EventPriority.HIGHEST)
+    public void alRespawnear(PlayerRespawnEvent event) {
+        if (event.isBedSpawn() || event.isAnchorSpawn()) return;
+        Player jugador = event.getPlayer();
+        String grupo = obtenerGrupoMundo(jugador.getWorld().getName());
+
+        Location spawnGrupo = leerUbicacion("spawns." + grupo);
+        if (spawnGrupo != null) {
+            event.setRespawnLocation(spawnGrupo);
+            return;
         }
 
-        return nombre.replace("_nether", "")
-                     .replace("_the_end", "")
-                     .replace("_end", "");
-    }
-
-    private void actualizarVisibilidadTodos() {
-        for (Player p1 : Bukkit.getOnlinePlayers()) {
-            String grupo1 = obtenerGrupoMundo(p1.getWorld());
-            for (Player p2 : Bukkit.getOnlinePlayers()) {
-                if (p1.equals(p2)) continue;
-                String grupo2 = obtenerGrupoMundo(p2.getWorld());
-                if (grupo1.equals(grupo2)) {
-                    p1.showPlayer(this, p2);
-                } else {
-                    p1.hidePlayer(this, p2);
-                }
-            }
+        Location spawnDefault = leerUbicacion("spawn-default");
+        if (spawnDefault != null) {
+            event.setRespawnLocation(spawnDefault);
         }
     }
 
     @EventHandler
     public void alEntrar(PlayerJoinEvent event) {
         Player jugador = event.getPlayer();
-        String grupo = obtenerGrupoMundo(jugador.getWorld());
-        String mensajeEntrada = event.getJoinMessage();
+        event.joinMessage(null);
 
-        event.setJoinMessage(null);
-        if (mensajeEntrada != null && !mensajeEntrada.isEmpty()) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                if (obtenerGrupoMundo(online.getWorld()).equals(grupo)) {
-                    online.sendMessage(mensajeEntrada);
-                }
+        boolean primeraVezServidor = !jugador.hasPlayedBefore();
+
+        if (primeraVezServidor) {
+            Location spawnDefault = leerUbicacion("spawn-default");
+            if (spawnDefault != null) {
+                jugador.teleport(spawnDefault);
             }
         }
 
-        Bukkit.getScheduler().runTaskLater(this, this::actualizarVisibilidadTodos, 1L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            String grupoActual = obtenerGrupoMundo(jugador.getWorld().getName());
+            boolean primeraVezModalidad = esPrimeraVezEnModalidad(jugador, grupoActual);
+            actualizarTablist(jugador);
+
+            if (primeraVezServidor) {
+                Component msgNuevoServer = formatearMensaje(
+                        "&e&l¡BIENVENIDO! &a%player% &7entró al servidor por primera vez",
+                        jugador
+                );
+                enviarAlGrupo(jugador, msgNuevoServer);
+            } else if (primeraVezModalidad) {
+                Component msgNuevaModalidad = formatearMensaje(
+                        "&b&l¡NUEVO! &e%player% &7entró por primera vez a &b%world%",
+                        jugador
+                );
+                enviarAlGrupo(jugador, msgNuevaModalidad);
+            } else {
+                Component msgNormal = formatearMensaje(
+                        "&8[&a+&8] &e%player% &7ha entrado al servidor",
+                        jugador
+                );
+                enviarAlGrupo(jugador, msgNormal);
+            }
+        }, 2L);
     }
 
     @EventHandler
     public void alSalir(PlayerQuitEvent event) {
         Player jugador = event.getPlayer();
-        String grupo = obtenerGrupoMundo(jugador.getWorld());
-        String mensajeSalida = event.getQuitMessage();
+        event.quitMessage(null);
 
-        event.setQuitMessage(null);
-        if (mensajeSalida != null && !mensajeSalida.isEmpty()) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                if (!online.equals(jugador) && obtenerGrupoMundo(online.getWorld()).equals(grupo)) {
-                    online.sendMessage(mensajeSalida);
-                }
+        Component msgLindo = formatearMensaje(
+                "&8[&c-&8] &e%player% &7ha salido del servidor",
+                jugador
+        );
+
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (!online.equals(jugador) && mismoGrupo(jugador, online)) {
+                online.sendMessage(msgLindo);
             }
         }
     }
 
     @EventHandler
     public void alCambiarMundo(PlayerChangedWorldEvent event) {
-        actualizarVisibilidadTodos();
-    }
+        Player jugador = event.getPlayer();
+        String grupoAnterior = obtenerGrupoMundo(event.getFrom().getName());
+        String grupoNuevo = obtenerGrupoMundo(jugador.getWorld().getName());
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void alChatear(AsyncPlayerChatEvent event) {
-        String grupoEmisor = obtenerGrupoMundo(event.getPlayer().getWorld());
-        event.getRecipients().removeIf(receptor ->
-                !obtenerGrupoMundo(receptor.getWorld()).equals(grupoEmisor)
-        );
-    }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            actualizarTablist(jugador);
 
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void alMorir(PlayerDeathEvent event) {
-        Player muerto = event.getEntity();
-        String grupo = obtenerGrupoMundo(muerto.getWorld());
-        FileConfiguration config = getConfig();
-
-        String rutaMuertes = "stats." + grupo + "." + muerto.getUniqueId() + ".muertes";
-        config.set(rutaMuertes, config.getInt(rutaMuertes, 0) + 1);
-
-        Player asesino = muerto.getKiller();
-        if (asesino != null && !asesino.equals(muerto)) {
-            String rutaKills = "stats." + grupo + "." + asesino.getUniqueId() + ".kills";
-            config.set(rutaKills, config.getInt(rutaKills, 0) + 1);
-        }
-        saveConfig();
-
-        String mensajeMuerte = event.getDeathMessage();
-        event.setDeathMessage(null);
-        if (mensajeMuerte != null && !mensajeMuerte.isEmpty()) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                if (obtenerGrupoMundo(online.getWorld()).equals(grupo)) {
-                    online.sendMessage(mensajeMuerte);
+            if (!grupoAnterior.equals(grupoNuevo)) {
+                if (esPrimeraVezEnModalidad(jugador, grupoNuevo)) {
+                    Component msgNuevaModalidad = formatearMensaje(
+                            "&b&l¡NUEVO! &e%player% &7entró por primera vez a &b%world%",
+                            jugador
+                    );
+                    enviarAlGrupo(jugador, msgNuevaModalidad);
                 }
             }
-        }
-    }
-
-    @EventHandler
-    public void alLogro(PlayerAdvancementDoneEvent event) {
-        if (event.message() == null) return;
-        String grupo = obtenerGrupoMundo(event.getPlayer().getWorld());
-        var mensaje = event.message();
-        event.message(null);
-
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            if (obtenerGrupoMundo(online.getWorld()).equals(grupo)) {
-                online.sendMessage(mensaje);
-            }
-        }
+        }, 2L);
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        String cmdName = command.getName().toLowerCase();
+    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        String cmd = command.getName().toLowerCase();
 
-        if (cmdName.equals("miprimerplugin")) {
-            if (!sender.hasPermission("miprimerplugin.reload")) {
-                sender.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
+        if (cmd.equals("spawn")) {
+            if (!(sender instanceof Player jugador)) {
+                sender.sendMessage(Component.text("Solo los jugadores pueden usar este comando.", NamedTextColor.RED));
                 return true;
             }
+            String grupo = obtenerGrupoMundo(jugador.getWorld().getName());
+            Location destino = leerUbicacion("spawns." + grupo);
+            if (destino == null) {
+                destino = leerUbicacion("spawn-default");
+            }
+            if (destino == null) {
+                jugador.sendMessage(Component.text("No hay ningun spawn configurado todavia.", NamedTextColor.RED));
+                return true;
+            }
+            jugador.teleport(destino);
+            jugador.sendMessage(Component.text("Teletransportado al spawn!", NamedTextColor.GREEN));
+            return true;
+        }
 
+        if (!sender.hasPermission("facumundos.admin")) {
+            sender.sendMessage(Component.text("No tienes permiso para usar este comando.", NamedTextColor.RED));
+            return true;
+        }
+
+        if (cmd.equals("setspawndefault")) {
+            if (!(sender instanceof Player jugador)) {
+                sender.sendMessage(Component.text("Solo los jugadores pueden usar este comando.", NamedTextColor.RED));
+                return true;
+            }
+            guardarUbicacion("spawn-default", jugador.getLocation());
+            jugador.sendMessage(Component.text("Spawn por defecto (default) guardado correctamente!", NamedTextColor.GREEN));
+            return true;
+        }
+
+        if (cmd.equals("setspawn")) {
+            if (!(sender instanceof Player jugador)) {
+                sender.sendMessage(Component.text("Solo los jugadores pueden usar este comando.", NamedTextColor.RED));
+                return true;
+            }
+            String grupo = obtenerGrupoMundo(jugador.getWorld().getName());
+            guardarUbicacion("spawns." + grupo, jugador.getLocation());
+            jugador.sendMessage(Component.text("Spawn guardado para el grupo '" + grupo + "'!", NamedTextColor.GREEN));
+            return true;
+        }
+
+        if (cmd.equals("delspawn")) {
+            if (!(sender instanceof Player jugador)) {
+                sender.sendMessage(Component.text("Solo los jugadores pueden usar este comando.", NamedTextColor.RED));
+                return true;
+            }
+            String grupo = obtenerGrupoMundo(jugador.getWorld().getName());
+            if (!getConfig().contains("spawns." + grupo)) {
+                jugador.sendMessage(Component.text("Este grupo de mundos no tiene un spawn propio configurado.", NamedTextColor.RED));
+                return true;
+            }
+            getConfig().set("spawns." + grupo, null);
+            saveConfig();
+            jugador.sendMessage(Component.text("Spawn eliminado para el grupo '" + grupo + "'!", NamedTextColor.GREEN));
+            return true;
+        }
+
+        if (cmd.equals("facumundos")) {
             if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
-                actualizarVisibilidadTodos();
-                sender.sendMessage(ChatColor.GREEN + "¡Configuración de MiPrimerPlugin recargada correctamente!");
+                cargarArchivoDatos();
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    actualizarTablist(p);
+                }
+                sender.sendMessage(Component.text("Configuracion de FacuMundos recargada y tablist actualizada!", NamedTextColor.GREEN));
                 return true;
             }
-
-            sender.sendMessage(ChatColor.RED + "Uso correcto: /" + label + " reload");
+            sender.sendMessage(Component.text("Uso: /facumundos reload", NamedTextColor.RED));
             return true;
         }
 
-        if (cmdName.equals("jt")) {
-            if (!sender.hasPermission("miprimerplugin.jt")) {
-                sender.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
-                return true;
-            }
-
+        if (cmd.equals("jtmundo") || cmd.equals("jt")) {
             if (args.length != 2) {
-                sender.sendMessage(ChatColor.RED + "Uso correcto: /jt <mundo_origen> <mundo_destino>");
-                sender.sendMessage(ChatColor.GRAY + "Ejemplo: /jt survival_end survival");
+                sender.sendMessage(Component.text("Uso correcto: /" + label + " mundo_origen mundo_destino", NamedTextColor.RED));
+                return true;
+            }
+            String origen = args[0].toLowerCase();
+            String destino = obtenerGrupoMundo(args[1].toLowerCase());
+
+            if (origen.equals(destino)) {
+                sender.sendMessage(Component.text("No puedes juntar un mundo consigo mismo.", NamedTextColor.RED));
                 return true;
             }
 
-            String mundoOrigen = args[0];
-            String mundoDestino = args[1];
-
-            FileConfiguration config = getConfig();
-            config.set("juntados." + mundoOrigen, mundoDestino);
-            saveConfig();
-            actualizarVisibilidadTodos();
-
-            sender.sendMessage(ChatColor.GREEN + "¡Listo! " + ChatColor.YELLOW + mundoOrigen + ChatColor.GREEN + " ahora comparte spawn, chat, tab, kills y muertes con " + ChatColor.YELLOW + mundoDestino + ChatColor.GREEN + ".");
-            return true;
-        }
-
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage("Solo los jugadores pueden usar este comando.");
-            return true;
-        }
-
-        String grupo = obtenerGrupoMundo(player.getWorld());
-        String ruta = "spawns." + grupo;
-
-        if (cmdName.equals("setspawn")) {
-            if (!player.hasPermission("miprimerplugin.setspawn")) {
-                player.sendMessage(ChatColor.RED + "No tienes permiso para usar este comando.");
-                return true;
-            }
-
-            Location loc = player.getLocation();
-            if (loc.getWorld() == null) {
-                player.sendMessage(ChatColor.RED + "Error al obtener el mundo actual.");
-                return true;
-            }
-
-            FileConfiguration config = getConfig();
-            config.set(ruta + ".world", loc.getWorld().getName());
-            config.set(ruta + ".x", loc.getX());
-            config.set(ruta + ".y", loc.getY());
-            config.set(ruta + ".z", loc.getZ());
-            config.set(ruta + ".yaw", loc.getYaw());
-            config.set(ruta + ".pitch", loc.getPitch());
+            getConfig().set("mundos-juntos." + origen, destino);
             saveConfig();
 
-            player.sendMessage(ChatColor.GREEN + "Spawn guardado para " + ChatColor.YELLOW + grupo + ChatColor.GREEN + " en el mundo " + ChatColor.YELLOW + loc.getWorld().getName() + ChatColor.GREEN + ".");
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                actualizarTablist(p);
+            }
+
+            sender.sendMessage(Component.text("Los mundos han sido juntados con exito", NamedTextColor.GREEN));
             return true;
         }
 
-        if (cmdName.equals("spawn")) {
-            FileConfiguration config = getConfig();
-            String worldName = config.getString(ruta + ".world");
-
-            if (worldName == null) {
-                player.sendMessage(ChatColor.RED + "Todavía no se ha configurado un spawn para " + ChatColor.YELLOW + grupo + ChatColor.RED + ".");
+        if (cmd.equals("separar")) {
+            if (args.length != 1) {
+                sender.sendMessage(Component.text("Uso correcto: /separar mundo", NamedTextColor.RED));
+                return true;
+            }
+            String mundo = args[0].toLowerCase();
+            if (!getConfig().contains("mundos-juntos." + mundo)) {
+                sender.sendMessage(Component.text("Ese mundo no estaba juntado con ningun otro.", NamedTextColor.RED));
                 return true;
             }
 
-            World world = Bukkit.getWorld(worldName);
-            if (world == null) {
-                player.sendMessage(ChatColor.RED + "El mundo del spawn (" + worldName + ") no está cargado o no existe.");
-                return true;
+            getConfig().set("mundos-juntos." + mundo, null);
+            saveConfig();
+
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                actualizarTablist(p);
             }
 
-            Location spawnLoc = new Location(
-                    world,
-                    config.getDouble(ruta + ".x"),
-                    config.getDouble(ruta + ".y"),
-                    config.getDouble(ruta + ".z"),
-                    (float) config.getDouble(ruta + ".yaw"),
-                    (float) config.getDouble(ruta + ".pitch")
-            );
-
-            player.teleport(spawnLoc);
-            player.sendMessage(ChatColor.GREEN + "¡Teletransportado al spawn de " + ChatColor.YELLOW + grupo + ChatColor.GREEN + "!");
+            sender.sendMessage(Component.text("El mundo '" + mundo + "' ahora vuelve a tener su propio chat y tablist separados.", NamedTextColor.GREEN));
             return true;
+        }
+
+        return false;
+    }
+}
